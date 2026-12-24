@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>タイムキーパー / Timekeeper</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400..700&family=Noto+Sans+JP:wght@400..700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#161616;--ink:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#161616;color:#fff;font:16px/1.5 "Noto Sans","Noto Sans JP","Hiragino Sans",Arial,sans-serif;-webkit-text-size-adjust:100%}
+body[data-phase=warn]{--bg:#f1c21b;--ink:#161616}
+body[data-phase=qa]{--bg:#0f62fe}
+body[data-phase=over]{--bg:#da1e28}
+#stage{position:relative;height:42vh;height:42dvh;background:var(--bg);color:var(--ink);display:grid;grid-template-rows:auto 1fr auto;justify-items:center;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
+#phase{font-size:clamp(18px,3.4vw,44px);font-weight:600;line-height:1.3}
+#time{align-self:center;font:600 min(29vw,30vh)/1 "Noto Sans",Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#time.long{font-size:min(20vw,30vh)}
+#sub{font-size:clamp(15px,2.2vw,28px);font-variant-numeric:tabular-nums}
+#net{margin:0;padding:10px 16px;background:#fff;color:#a2191f;font-weight:600}
+#net[hidden]{display:none}
+body.show #stage{height:100vh;height:100dvh;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+body.show #time{font-size:min(31vw,58vh)}
+body.show #time.long{font-size:min(21vw,58vh)}
+body.show #panel{display:none}
+body.show #net{position:fixed;inset:auto 0 0}
+#corner{display:none;position:absolute;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));gap:4px}
+body.show #corner{display:flex}
+#corner button{background:none;color:inherit;border:0;opacity:.65;padding:0 12px;font-size:14px}
+#panel{max-width:760px;margin:auto;padding:16px max(16px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;gap:12px}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+h2,button{word-break:auto-phrase}
+small{display:block;font-size:.8em;font-weight:400;line-height:1.3}
+#phase{text-align:center}#phase small{font-size:.75em}
+button{min-height:48px;border:0;border-radius:0;background:#393939;color:#fff;font:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
+button:active{background:#6f6f6f}
+button:disabled{color:#8d8d8d;background:#262626;cursor:default}
+button[aria-pressed=true]{background:#f4f4f4;color:#161616}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#go{min-height:84px;font-size:26px;font-weight:600;background:#0f62fe}
+#go.on{background:#da1e28}
+h2{font-size:16px;margin:12px 0 0}
+label{display:grid;gap:4px;font-size:13px;align-content:end}
+input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;color:#fff;border:0;border-bottom:1px solid #8d8d8d;padding:0 12px}
+#qr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#qr div{display:grid;gap:8px;align-content:start;font-size:14px}
+#qr p{margin:0}
+#qr svg{display:block;width:100%;height:auto;background:#fff}
+#err{color:#ffb3b8;margin:0}#err:empty{display:none}
+</style>
+</head>
+<body>
+<section id="stage">
+  <div id="phase">つないでいます<small lang="en">Connecting</small></div>
+  <div id="time">-:--</div>
+  <div id="sub"></div>
+  <div id="corner"><button id="full">全画面<small lang="en">Full screen</small></button><button id="toCtl">操作画面<small lang="en">Controls</small></button></div>
+</section>
+<p id="net" role="status" hidden></p>
+<main id="panel">
+  <button id="go" disabled>スタート<small lang="en">Start</small></button>
+  <div class="row"><button id="reset">最初に戻す<small lang="en">Reset</small></button><button id="undo">取り消す<small lang="en">Undo</small></button></div>
+  <h2>経過を直す<small lang="en">Adjust elapsed time</small></h2>
+  <div class="row"><button data-ms="-10000">−10秒<small lang="en">−10 s</small></button><button data-ms="10000">＋10秒<small lang="en">+10 s</small></button><button data-ms="-60000">−1分<small lang="en">−1 min</small></button><button data-ms="60000">＋1分<small lang="en">+1 min</small></button></div>
+  <p id="err" role="alert"></p>
+  <button id="toShow">発表者に見せる画面にする<small lang="en">Show the speaker view</small></button>
+  <h2>時間(発表＋質疑，分)<small lang="en">Duration (talk + Q&amp;A, minutes)</small></h2>
+  <div class="row" id="presets"></div>
+  <form id="cfg">
+    <div class="row">
+      <label for="b0">予鈴(0でなし)<small lang="en">Warning (0 = none)</small><input id="b0" inputmode="decimal" autocomplete="off"></label>
+      <label for="b1">発表終了(開始から)<small lang="en">Talk ends (from start)</small><input id="b1" inputmode="decimal" autocomplete="off"></label>
+      <label for="b2">質疑終了(開始から)<small lang="en">Q&amp;A ends (from start)</small><input id="b2" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <button id="save" style="width:100%;margin-top:8px">この時間にする<small lang="en">Set these times</small></button>
+  </form>
+  <h2>大きく出す時間(全端末)<small lang="en">Main display (all devices)</small></h2>
+  <div class="row"><button data-show="remain">残り<small lang="en">Remaining</small></button><button data-show="elapsed">経過<small lang="en">Elapsed</small></button></div>
+  <h2>ベル(この端末だけ)<small lang="en">Bell (this device only)</small></h2>
+  <div class="row"><button id="snd" aria-pressed="false">自動で鳴らす: オフ<small lang="en">Auto ring: off</small></button><button id="ding">今鳴らす<small lang="en">Ring now</small></button></div>
+  <h2>別の端末で開く<small lang="en">Open on another device</small></h2>
+  <div id="qr">
+    <div><p>見せる画面(iPadなど)<small lang="en">Speaker view (e.g. iPad)</small></p><span id="qrShow"></span><button id="cpShow">リンクをコピー<small lang="en">Copy link</small></button></div>
+    <div><p>操作画面(iPhoneなど)<small lang="en">Controls (e.g. iPhone)</small></p><span id="qrCtl"></span><button id="cpCtl">リンクをコピー<small lang="en">Copy link</small></button></div>
+  </div>
+  <button id="newRoom">新しいタイマーを作る(URLが変わる)<small lang="en">Create a new timer (new URL)</small></button>
+</main>
+<script src="qrcode.js"></script>
+<script type="module">
+import { databaseURL } from './config.js';
+{
+const $ = id => document.getElementById(id);
+// 文字を入れる．「日本語\nEnglish」なら英語を下の行に小さく出す
+const shown = new WeakMap();
+const put = (el, t) => {
+  if (shown.get(el) === t) return;
+  shown.set(el, t);
+  const [ja, en] = t.split('\n');
+  el.textContent = ja;
+  if (en) { const x = document.createElement('small'); x.lang = 'en'; x.textContent = en; el.append(x); }
+};
+// [発表の分, 質疑の分, 予鈴の分]
+const PRESETS = [[7, 3, 6], [10, 5, 8], [15, 5, 12], [20, 10, 15]];
+// running: 動いているか，startedAt: 動かした時刻(サーバーの時計，ミリ秒)，base: それまでの経過(ミリ秒)
+// bells: 予鈴,発表終了,質疑終了(秒．予鈴の0は「なし」)，prev: 1つ前の状態(取り消し用)
+const DEF = { running: false, startedAt: 0, base: 0, bells: '480,600,900', show: 'remain' };
+let st = null, offset = 0, connected = false, lostAt = Date.now(), fatal = '', dirty = false, busy = false;
+
+/* ---- 部屋: URLの # の後ろ．#<10文字> が操作画面，#<10文字>/show が見せる画面 ---- */
+const KEY = 'timekeeper-room', valid = r => /^[a-z0-9]{10}$/.test(r || '');
+const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => (x % 32).toString(32)).join('');
+const recall = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+const keep = r => { try { localStorage.setItem(KEY, r); } catch (e) {} };
+let room = location.hash.slice(1).split('/')[0];
+if (!valid(room)) { room = valid(recall()) ? recall() : newId(); history.replaceState(null, '', '#' + room); }
+keep(room);
+
+/* ---- 操作を状態に当てはめる ---- */
+const serverNow = () => Date.now() + offset;
+const elapsedAt = (s, t) => s.running ? Math.max(0, s.base + t - s.startedAt) : s.base;
+function apply(cur, op) {
+  const { prev, ...old } = { ...DEF, ...cur }, s = { ...old };
+  if (op.cmd === 'undo') return prev ? { ...DEF, ...JSON.parse(prev) } : undefined;
+  if (op.cmd === 'start') { if (s.running) return; s.running = true; s.startedAt = op.at; }
+  if (op.cmd === 'pause') { if (!s.running) return; s.base = elapsedAt(s, op.at); s.running = false; }
+  if (op.cmd === 'reset') { s.running = false; s.base = 0; }
+  if (op.cmd === 'shift') { s.base = Math.max(0, elapsedAt(s, op.at) + op.ms); s.startedAt = op.at; }
+  if (op.cmd === 'config') { if (op.bells) s.bells = op.bells; if (op.show) s.show = op.show; }
+  return { ...s, prev: JSON.stringify(old) };
+}
+const take = v => { st = { ...DEF, ...v }; sync(); };
+
+/* ---- 同期 ---- */
+let commit;
+if (databaseURL) {
+  const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
+  Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-database.js')]).then(([A, D]) => {
+    const db = D.getDatabase(A.initializeApp({ databaseURL })), ref = D.ref(db, 'rooms/' + room);
+    D.onValue(D.ref(db, '.info/serverTimeOffset'), x => offset = x.val() || 0);
+    D.onValue(D.ref(db, '.info/connected'), x => { if (connected && !x.val()) lostAt = Date.now(); connected = !!x.val(); });
+    D.onValue(ref, x => take(x.val()), () => fatal = 'データベースに読み取りを断られました．ルールの設定を確かめてください\nThe database refused access. Check its rules.');
+    commit = op => D.runTransaction(ref, cur => apply(cur, op), { applyLocally: false });
+  }).catch(() => fatal = '同期の部品を読み込めませんでした．通信を確かめて開き直してください\nCould not load the sync library. Check your connection and reload.');
+} else {
+  const K = 'timekeeper-local';
+  let v = null; try { v = JSON.parse(localStorage.getItem(K)); } catch (e) {}
+  connected = true;
+  queueMicrotask(() => take(v));
+  commit = async op => { const n = apply(st, op); if (n) { try { localStorage.setItem(K, JSON.stringify(n)); } catch (e) {} take(n); } };
+}
+async function send(op) {
+  if (busy) return false;
+  put($('err'), '');
+  // 切れている間の操作はこの端末だけに効いてしまうので受け付けない
+  if (!connected || !commit) { put($('err'), 'つながっていないので操作できません．つながってから押してください\nOffline: controls are disabled. Try again once connected.'); return false; }
+  busy = true;
+  const slow = setTimeout(() => { busy = false; put($('err'), '送っています．通信が遅れています\nSending. The connection is slow.'); }, 4000);
+  try { await commit({ at: Math.round(serverNow()), ...op }); put($('err'), ''); return true; }
+  catch (e) { put($('err'), '保存できませんでした．データベースのルールを確かめてください\nCould not save. Check the database rules.'); return false; }
+  finally { clearTimeout(slow); busy = false; }
+}
+
+/* ---- 表示 ---- */
+const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+const elapsed = () => elapsedAt(st, serverNow());
+const bells = () => st.bells.split(',').map(Number);
+const NAMES = { ready: ['開始前', 'Ready'], talk: ['発表', 'Presentation'], warn: ['発表 まもなく終了', 'Presentation: ending soon'], qa: ['質疑', 'Q&A'], over: ['終了時間を過ぎています', 'Time is up'] };
+function phaseOf(e) {
+  const [a, b, c] = bells();
+  return e >= c * 1000 ? 'over' : e >= b * 1000 ? 'qa' : a && e >= a * 1000 ? 'warn' : 'talk';
+}
+
+let prevE = null, prevKey = '';
+function draw() {
+  const lost = !connected && Date.now() - lostAt > 3000;
+  const msg = fatal || (!databaseURL ? '同期の設定がまだなので，この端末だけで動いています\nSync is not set up yet. Running on this device only.' : lost ? (st ? '通信が切れています．直前の状態から時刻を進めています\nConnection lost. The clock continues from the last known state.' : 'つながりません．通信を確かめてください\nCannot connect. Check your connection.') : '');
+  put($('net'), msg); $('net').hidden = !msg;
+  if (!st) return;
+  const e = elapsed(), p = phaseOf(e), [, b, c] = bells();
+  document.body.dataset.phase = p;
+  const [ja, en] = !st.running && e === 0 ? NAMES.ready : NAMES[p], paused = !st.running && e > 0;
+  put($('phase'), ja + (paused ? '(停止中)' : '') + '\n' + en + (paused ? ' (paused)' : ''));
+  const left = p === 'over' ? '+' + fmt(Math.floor(e / 1000 - c)) : fmt(Math.ceil((p === 'qa' ? c : b) - e / 1000));
+  const el = fmt(Math.floor(e / 1000)), main = st.show === 'elapsed' ? el : left;
+  put($('time'), main); $('time').classList.toggle('long', main.length > 5);
+  put($('sub'), st.show === 'elapsed' ? (p === 'over' ? '超過 Over ' : '残り Remaining ') + left : '経過 Elapsed ' + el);
+  // 動いている間に時刻をまたいだときだけ鳴らす(操作や復帰で飛んだときは鳴らさない)
+  const key = [st.running, st.startedAt, st.base, st.bells].join();
+  if (sound && st.running && key === prevKey && e - prevE < 1500) {
+    const hit = bells().map((x, i) => x && prevE < x * 1000 && e >= x * 1000 ? i + 1 : 0);
+    if (Math.max(...hit)) ring(Math.max(...hit));
+  }
+  prevE = e; prevKey = key;
+}
+function sync() {
+  $('go').disabled = false;
+  put($('go'), st.running ? 'ストップ\nStop' : st.base > 0 ? '再開\nResume' : 'スタート\nStart');
+  $('go').classList.toggle('on', st.running);
+  $('undo').disabled = !st.prev;
+  document.querySelectorAll('[data-show]').forEach(b => b.setAttribute('aria-pressed', b.dataset.show === st.show));
+  document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === st.bells));
+  if (!dirty) bells().forEach((x, i) => $('b' + i).value = +(x / 60).toFixed(2));
+}
+
+/* ---- ベル ---- */
+let ac = null, sound = false;
+function audio() { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); return ac; }
+function ring(n) {
+  const a = audio();
+  for (let k = 0; k < n; k++) for (const [f, v] of [[2100, .5], [4260, .2], [6300, .08]]) {
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + .03 + k * .55;
+    o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + 1.4);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + 1.5);
+  }
+}
+
+/* ---- 画面を消さない ---- */
+let wl = null;
+async function awake() { try { if (!wl || wl.released) wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+
+/* ---- 操作 ---- */
+$('presets').innerHTML = PRESETS.map(([t, q, w]) => `<button data-p="${[w * 60, t * 60, (t + q) * 60]}">${t}＋${q}</button>`).join('');
+$('go').onclick = () => send({ cmd: st.running ? 'pause' : 'start' });
+$('reset').onclick = () => send({ cmd: 'reset' });
+$('undo').onclick = () => send({ cmd: 'undo' });
+document.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => send({ cmd: 'shift', ms: +b.dataset.ms }));
+document.querySelectorAll('[data-show]').forEach(b => b.onclick = () => send({ cmd: 'config', show: b.dataset.show }));
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { dirty = false; send({ cmd: 'config', bells: b.dataset.p }); });
+$('cfg').oninput = () => dirty = true;
+$('cfg').onsubmit = async ev => {
+  ev.preventDefault();
+  const v = [0, 1, 2].map(i => { const s = $('b' + i).value.normalize('NFKC').trim(); return s === '' ? NaN : Number(s) * 60; });
+  if (v.some(x => !Number.isFinite(x))) { put($('err'), '時間は数字で入れてください\nEnter the times as numbers.'); return; }
+  const b = v.map(Math.round);
+  if (b[0] < 0 || b[1] <= 0 || b[0] > b[1] || b[1] > b[2] || b[2] > 35940) { put($('err'), '予鈴，発表終了，質疑終了の順に大きくなるように入れてください\nTimes must be in order: warning, talk end, Q&A end.'); return; }
+  if (await send({ cmd: 'config', bells: b.join() })) { dirty = false; sync(); document.activeElement.blur(); }
+};
+$('snd').onclick = () => { sound = !sound; audio(); $('snd').setAttribute('aria-pressed', sound); put($('snd'), sound ? '自動で鳴らす: オン\nAuto ring: on' : '自動で鳴らす: オフ\nAuto ring: off'); };
+$('ding').onclick = () => ring(1);
+const link = v => location.href.split('#')[0] + '#' + room + v;
+for (const [id, v] of [['Show', '/show'], ['Ctl', '']]) {
+  const q = qrcode(0, 'M'); q.addData(link(v)); q.make();
+  $('qr' + id).innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  $('cp' + id).onclick = async ev => { const b = ev.currentTarget; try { await navigator.clipboard.writeText(link(v)); put(b, 'コピーしました\nCopied'); } catch (e) { put(b, link(v)); } };
+}
+const view = () => {
+  const [r, v] = location.hash.slice(1).split('/');
+  if (valid(r) && r !== room) return location.reload();
+  document.body.classList.toggle('show', v === 'show'); scrollTo(0, 0);
+};
+$('toShow').onclick = () => location.hash = room + '/show';
+$('toCtl').onclick = () => location.hash = room;
+$('newRoom').onclick = () => location.hash = newId();
+const root = document.documentElement, reqFull = root.requestFullscreen || root.webkitRequestFullscreen;
+$('full').hidden = !reqFull;
+$('full').onclick = () => (document.fullscreenElement || document.webkitFullscreenElement)
+  ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : reqFull.call(root);
+addEventListener('hashchange', view);
+addEventListener('pointerdown', awake);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
+
+view(); awake(); setInterval(draw, 50);
+}
+</script>
+</body>
+</html>

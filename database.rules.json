@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "$room.matches(/^[a-z0-9]{10}$/)",
+        ".write": "$room.matches(/^[a-z0-9]{10}$/) && newData.exists()",
+        ".validate": "newData.hasChildren(['running', 'startedAt', 'base', 'bells', 'show'])",
+        "running": { ".validate": "newData.isBoolean()" },
+        "startedAt": { ".validate": "newData.isNumber()" },
+        "base": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "bells": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{1,5},[0-9]{1,5},[0-9]{1,5}$/)" },
+        "show": { ".validate": "newData.val() == 'remain' || newData.val() == 'elapsed'" },
+        "prev": { ".validate": "newData.isString() && newData.val().length < 300" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
