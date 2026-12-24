@@ -54,10 +54,10 @@ h2{font-size:16px;margin:12px 0 0}
 .f{display:grid;gap:4px;font-size:13px;align-content:end}.f p{margin:0}
 .f span{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;font-size:18px;font-weight:600}
 input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;color:#fff;border:0;border-bottom:1px solid #8d8d8d;padding:0 4px;text-align:center}
-#qr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#qr div{display:grid;gap:8px;align-content:start;font-size:14px}
-#qr p{margin:0}
-#qr svg{display:block;width:100%;height:auto;background:#fff}
+[hidden]{display:none!important}
+#join,#joined{margin:0}#join{display:grid;gap:8px}#join p,#joined p,.msg{margin:0}
+.pin{display:grid;grid-template-columns:5fr 3fr;gap:8px;align-items:center}.pin input{height:100%}
+.msg{color:#ffb3b8}.msg:empty{display:none}
 #err,#cfgErr{color:#ffb3b8;margin:0}#cfgErr{margin-top:8px}#err:empty,#cfgErr:empty{display:none}
 </style>
 </head>
@@ -86,14 +86,14 @@ input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;colo
     <p id="cfgErr" role="alert"></p>
   </form>
   <div class="row" style="grid-auto-flow:row;grid-template-columns:5fr 3fr"><button id="snd" aria-pressed="false">この端末で鳴らす: オフ<small lang="en">Ring on this device: off</small></button><button id="ding">今鳴らす<small lang="en">Ring now</small></button></div>
-  <h2>別の端末で開く<small lang="en">Open on another device</small></h2>
-  <div id="qr">
-    <div><p>見せる画面(iPadなど)<small lang="en">Speaker view (e.g. iPad)</small></p><span id="qrShow"></span><button id="cpShow">リンクをコピー<small lang="en">Copy link</small></button></div>
-    <div><p>操作画面(iPhoneなど)<small lang="en">Controls (e.g. iPhone)</small></p><span id="qrCtl"></span><button id="cpCtl">リンクをコピー<small lang="en">Copy link</small></button></div>
-  </div>
-  <button id="newRoom">新しいタイマーを作る(URLが変わる)<small lang="en">Create a new timer (new URL)</small></button>
+  <h2>同期設定<small lang="en">Sync settings</small></h2>
+  <form id="join">
+    <p>同じ番号を入れた端末どうしで，時刻と操作が同期します<small lang="en">Devices with the same number share the same clock and controls.</small></p>
+    <div class="pin"><input id="codeIn" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4桁の番号 / 4 digits" aria-label="同期する番号 Sync number"><button>同期する<small lang="en">Sync</small></button></div>
+  </form>
+  <div id="joined" class="pin" hidden><p id="codeNow"></p><button id="leave">同期をやめる<small lang="en">Stop syncing</small></button></div>
+  <p class="msg" id="syncErr" role="alert"></p>
 </main>
-<script src="qrcode.js"></script>
 <script type="module">
 import { databaseURL } from './config.js';
 {
@@ -111,16 +111,7 @@ const put = (el, t) => {
 // bells: 予鈴,発表終了,質疑終了(秒．予鈴の0は「なし」)，prev: 1つ前の状態(取り消し用)
 // show: 今は使わない(データベースのルールが求めるので残す)
 const DEF = { running: false, startedAt: 0, base: 0, bells: '480,600,900', show: 'elapsed' };
-let st = null, offset = 0, connected = false, lostAt = Date.now(), fatal = '', dirty = false;
-
-/* ---- 部屋: URLの # の後ろ．#<10文字> が操作画面，#<10文字>/show が見せる画面 ---- */
-const KEY = 'timekeeper-room', valid = r => /^[a-z0-9]{10}$/.test(r || '');
-const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => (x % 32).toString(32)).join('');
-const recall = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
-const keep = r => { try { localStorage.setItem(KEY, r); } catch (e) {} };
-let room = location.hash.slice(1).split('/')[0];
-if (!valid(room)) { room = valid(recall()) ? recall() : newId(); history.replaceState(null, '', '#' + room); }
-keep(room);
+let st = null, offset = 0, connected = true, lostAt = Date.now(), dirty = false;
 
 /* ---- 操作を状態に当てはめる ---- */
 const serverNow = () => Date.now() + offset;
@@ -137,24 +128,52 @@ function apply(cur, op) {
 }
 const take = v => { st = { ...DEF, ...v }; sync(); };
 
-/* ---- 同期 ---- */
-let commit;
-if (databaseURL) {
-  const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
-  Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-database.js')]).then(([A, D]) => {
-    const db = D.getDatabase(A.initializeApp({ databaseURL })), ref = D.ref(db, 'rooms/' + room);
-    D.onValue(D.ref(db, '.info/serverTimeOffset'), x => offset = x.val() || 0);
-    D.onValue(D.ref(db, '.info/connected'), x => { if (connected && !x.val()) lostAt = Date.now(); connected = !!x.val(); });
-    D.onValue(ref, x => take(x.val()), () => fatal = 'データベースに読み取りを断られました．ルールの設定を確かめてください\nThe database refused access. Check its rules.');
-    commit = op => D.runTransaction(ref, cur => apply(cur, op), { applyLocally: false });
-  }).catch(() => fatal = '同期の部品を読み込めませんでした．通信を確かめて開き直してください\nCould not load the sync library. Check your connection and reload.');
-} else {
-  const K = 'timekeeper-local';
-  let v = null; try { v = JSON.parse(localStorage.getItem(K)); } catch (e) {}
-  connected = true;
-  queueMicrotask(() => take(v));
-  commit = async op => { const n = apply(st, op); if (n) { try { localStorage.setItem(K, JSON.stringify(n)); } catch (e) {} take(n); } };
+/* ---- 同期: 番号が無い間はこの端末だけで動き，番号を入れると同じ番号の端末と状態を共有する ---- */
+const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const okCode = c => /^\d{4,8}$/.test(c || '');
+const LOCAL = 'timekeeper-local', CODE = 'timekeeper-code';
+let code = '', commit = null, stop = () => {}, turn = 0;
+
+function useLocal(state) {
+  stop(); stop = () => {}; turn++;
+  // サーバーの時計で動いていたタイマーを，この端末の時計に直して続ける
+  const v = { ...DEF, ...state };
+  if (v.running) v.startedAt -= offset;
+  code = ''; offset = 0; connected = true;
+  const save = n => { store(LOCAL, JSON.stringify(n)); take(n); };
+  commit = async op => { const n = apply(st, op); if (n) save(n); };
+  save(v);
 }
+async function useCode(c) {
+  stop(); stop = () => {};
+  const me = ++turn, before = code ? null : st, was = offset;
+  code = c; commit = null; connected = false; lostAt = Date.now();
+  put($('syncErr'), ''); if (st) sync();
+  const fail = msg => { if (me !== turn) return; store(CODE, null); useLocal(before); put($('syncErr'), msg); };
+  try {
+    const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
+    const [A, D] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-database.js')]);
+    if (me !== turn) return;
+    const db = D.getDatabase(A.getApps()[0] || A.initializeApp({ databaseURL })), ref = D.ref(db, 'rooms/' + c);
+    const offs = [
+      D.onValue(D.ref(db, '.info/serverTimeOffset'), x => offset = x.val() || 0),
+      D.onValue(D.ref(db, '.info/connected'), x => { if (connected && !x.val()) lostAt = Date.now(); connected = !!x.val(); }),
+      D.onValue(ref, x => {
+        // 初めて使う番号なら，この端末の今の状態と時間の設定を引き継ぐ
+        if (!x.exists() && before) {
+          const v = { ...DEF, ...before }; if (v.running) v.startedAt += offset - was;
+          D.runTransaction(ref, cur => cur === null ? v : undefined, { applyLocally: false }).catch(() => {});
+          return take(v);
+        }
+        store(CODE, c); take(x.val());
+      }, () => fail('この番号では同期できませんでした．データベースのルールを確かめてください\nCould not sync with this number. Check the database rules.'))
+    ];
+    stop = () => offs.forEach(f => f());
+    commit = op => D.runTransaction(ref, cur => apply(cur, op), { applyLocally: false });
+  } catch (e) { fail('同期の部品を読み込めませんでした．通信を確かめてもう一度押してください\nCould not load the sync library. Check your connection and try again.'); }
+}
+
 // 操作は押した順に1つずつ送る(前の操作が4秒たっても終わらなければ次へ進む)
 let queue = Promise.resolve();
 function send(op) {
@@ -185,8 +204,8 @@ function phaseOf(e) {
 
 let prevE = null, prevKey = '';
 function draw() {
-  const lost = !connected && Date.now() - lostAt > 3000;
-  const msg = fatal || (!databaseURL ? '同期の設定がまだなので，この端末だけで動いています\nSync is not set up yet. Running on this device only.' : lost ? (st ? '通信が切れています．直前の状態から時刻を進めています\nConnection lost. The clock continues from the last known state.' : 'つながりません．通信を確かめてください\nCannot connect. Check your connection.') : '');
+  const lost = code && !connected && Date.now() - lostAt > 3000;
+  const msg = lost ? (st ? '通信が切れています．直前の状態から時刻を進めています\nConnection lost. The clock continues from the last known state.' : 'つながりません．通信を確かめてください\nCannot connect. Check your connection.') : '';
   put($('net'), msg); $('net').hidden = !msg;
   if (!st) return;
   const e = elapsed(), p = phaseOf(e), [, b, c] = bells();
@@ -212,6 +231,8 @@ function draw() {
   prevE = e; prevKey = key;
 }
 function sync() {
+  $('join').hidden = !!code; $('joined').hidden = !code;
+  put($('codeNow'), `番号 ${code} で同期\nSyncing with ${code}`);
   $('go').disabled = false;
   put($('go'), st.running ? 'ストップ\nStop' : st.base > 0 ? '再開\nResume' : 'スタート\nStart');
   $('go').classList.toggle('on', st.running);
@@ -261,20 +282,17 @@ $('cfg').onsubmit = ev => { ev.preventDefault(); document.activeElement.blur(); 
 $('cfg').addEventListener('focusout', () => setTimeout(() => st && sync()));
 $('snd').onclick = () => { sound = !sound; audio(); $('snd').setAttribute('aria-pressed', sound); put($('snd'), sound ? 'この端末で鳴らす: オン\nRing on this device: on' : 'この端末で鳴らす: オフ\nRing on this device: off'); };
 $('ding').onclick = () => ring(1);
-const link = v => location.href.split('#')[0] + '#' + room + v;
-for (const [id, v] of [['Show', '/show'], ['Ctl', '']]) {
-  const q = qrcode(0, 'M'); q.addData(link(v)); q.make();
-  $('qr' + id).innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
-  $('cp' + id).onclick = async ev => { const b = ev.currentTarget; try { await navigator.clipboard.writeText(link(v)); put(b, 'コピーしました\nCopied'); } catch (e) { put(b, link(v)); } };
-}
-const view = () => {
-  const [r, v] = location.hash.slice(1).split('/');
-  if (valid(r) && r !== room) return location.reload();
-  document.body.classList.toggle('show', v === 'show'); scrollTo(0, 0);
+const view = () => { document.body.classList.toggle('show', location.hash === '#show'); scrollTo(0, 0); };
+$('toShow').onclick = () => location.hash = 'show';
+$('toCtl').onclick = () => location.hash = '';
+$('join').onsubmit = ev => {
+  ev.preventDefault();
+  const c = $('codeIn').value.normalize('NFKC').trim();
+  if (!okCode(c)) return put($('syncErr'), '4桁の数字を入れてください(8桁まで使えます)\nEnter 4 digits (up to 8).');
+  if (!databaseURL) return put($('syncErr'), '同期先が設定されていません\nSync is not configured.');
+  $('codeIn').value = ''; document.activeElement.blur(); useCode(c);
 };
-$('toShow').onclick = () => location.hash = room + '/show';
-$('toCtl').onclick = () => location.hash = room;
-$('newRoom').onclick = () => location.hash = newId();
+$('leave').onclick = () => { store(CODE, null); put($('syncErr'), ''); useLocal(st); };
 const root = document.documentElement, reqFull = root.requestFullscreen || root.webkitRequestFullscreen;
 $('full').hidden = !reqFull;
 $('full').onclick = () => (document.fullscreenElement || document.webkitFullscreenElement)
@@ -283,6 +301,8 @@ addEventListener('hashchange', view);
 addEventListener('pointerdown', awake);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
 
+let saved = null; try { saved = JSON.parse(recall(LOCAL)); } catch (e) {}
+if (databaseURL && okCode(recall(CODE))) useCode(recall(CODE)); else useLocal(saved);
 view(); awake(); setInterval(draw, 50);
 }
 </script>
