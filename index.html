@@ -88,7 +88,7 @@ input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;colo
   <div class="row" style="grid-auto-flow:row;grid-template-columns:5fr 3fr"><button id="snd" aria-pressed="false">この端末で鳴らす: オフ<small lang="en">Ring on this device: off</small></button><button id="ding">今鳴らす<small lang="en">Ring now</small></button></div>
   <h2>同期設定<small lang="en">Sync settings</small></h2>
   <form id="join">
-    <p>同じ番号を入れた端末どうしで，時刻と操作が同期します<small lang="en">Devices with the same number share the same clock and controls.</small></p>
+    <p>同じ番号を入れた端末間で，経過時間と設定が同期します<small lang="en">Elapsed time and settings sync between devices with the same number.</small></p>
     <div class="pin"><input id="codeIn" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4桁の番号 / 4 digits" aria-label="同期する番号 Sync number"><button>同期する<small lang="en">Sync</small></button></div>
   </form>
   <div id="joined" class="pin" hidden><p id="codeNow"></p><button id="leave">同期をやめる<small lang="en">Stop syncing</small></button></div>
