@@ -76,14 +76,12 @@ input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;colo
   <div class="row"><button data-ms="-60000">−1分<small lang="en">−1 min</small></button><button data-ms="-10000">−10秒<small lang="en">−10 s</small></button><button data-ms="10000">＋10秒<small lang="en">+10 s</small></button><button data-ms="60000">＋1分<small lang="en">+1 min</small></button></div>
   <p id="err" role="alert"></p>
   <button id="toShow">発表者に見せる画面にする<small lang="en">Show the speaker view</small></button>
-  <h2>時間(発表＋質疑，分)<small lang="en">Duration (talk + Q&amp;A, minutes)</small></h2>
-  <div class="row" id="presets"></div>
-  <h2>ベル<small lang="en">Bell</small></h2>
+  <h2>時間とベル(開始からの 分:秒)<small lang="en">Times and bell (min:sec from start)</small></h2>
   <form id="cfg">
     <div class="row">
-      <div class="f" role="group" aria-label="予鈴 Warning"><p>予鈴(0で無し)<small lang="en">Warning (0 = none)</small></p><span><input id="b0" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s0" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span></div>
-      <div class="f" role="group" aria-label="発表終了 Talk ends"><p>発表終了(開始から)<small lang="en">Talk ends (from start)</small></p><span><input id="b1" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s1" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span></div>
-      <div class="f" role="group" aria-label="質疑終了 Q&amp;A ends"><p>質疑終了(開始から)<small lang="en">Q&amp;A ends (from start)</small></p><span><input id="b2" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s2" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span></div>
+      <div class="f" role="group" aria-label="予鈴 Warning"><p>予鈴(0で無し)<small lang="en">Warning (0 = none)</small></p><span><input id="b0" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s0" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span><p>ベル1回<small lang="en">1 ring</small></p></div>
+      <div class="f" role="group" aria-label="発表終了 Talk ends"><p>発表終了<small lang="en">Talk ends</small></p><span><input id="b1" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s1" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span><p>ベル2回<small lang="en">2 rings</small></p></div>
+      <div class="f" role="group" aria-label="質疑終了 Q&amp;A ends"><p>質疑終了<small lang="en">Q&amp;A ends</small></p><span><input id="b2" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s2" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span><p>ベル3回<small lang="en">3 rings</small></p></div>
     </div>
     <p id="cfgErr" role="alert"></p>
   </form>
@@ -109,8 +107,6 @@ const put = (el, t) => {
   el.textContent = ja;
   if (en) { const x = document.createElement('small'); x.lang = 'en'; x.textContent = en; el.append(x); }
 };
-// [発表の分, 質疑の分, 予鈴の分]
-const PRESETS = [[7, 3, 6], [10, 5, 8], [15, 5, 12], [20, 10, 15]];
 // running: 動いているか，startedAt: 動かした時刻(サーバーの時計，ミリ秒)，base: それまでの経過(ミリ秒)
 // bells: 予鈴,発表終了,質疑終了(秒．予鈴の0は「なし」)，prev: 1つ前の状態(取り消し用)
 // show: 今は使わない(データベースのルールが求めるので残す)
@@ -215,7 +211,6 @@ function sync() {
   put($('go'), st.running ? 'ストップ\nStop' : st.base > 0 ? '再開\nResume' : 'スタート\nStart');
   $('go').classList.toggle('on', st.running);
   $('undo').disabled = !st.prev;
-  document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === st.bells));
   if (!dirty && !$('cfg').contains(document.activeElement)) bells().forEach((x, i) => { $('b' + i).value = Math.floor(x / 60); $('s' + i).value = String(x % 60).padStart(2, '0'); });
 }
 
@@ -236,12 +231,10 @@ let wl = null;
 async function awake() { try { if (!wl || wl.released) wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
 
 /* ---- 操作 ---- */
-$('presets').innerHTML = PRESETS.map(([t, q, w]) => `<button data-p="${[w * 60, t * 60, (t + q) * 60]}">${t}＋${q}</button>`).join('');
 $('go').onclick = () => send({ cmd: st.running ? 'pause' : 'start' });
 $('reset').onclick = () => send({ cmd: 'reset' });
 $('undo').onclick = () => send({ cmd: 'undo' });
 document.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => send({ cmd: 'shift', ms: +b.dataset.ms }));
-document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { dirty = false; put($('cfgErr'), ''); send({ cmd: 'config', bells: b.dataset.p }); });
 $('cfg').oninput = () => dirty = true;
 $('cfg').addEventListener('focusin', ev => ev.target.select?.());
 // 欄を離れたら自動で全端末に反映する．順番が合わない間は反映せず，理由を下に出す
