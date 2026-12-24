@@ -92,6 +92,7 @@ input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;colo
     <div class="pin"><input id="codeIn" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4桁の番号 / 4 digits" aria-label="同期する番号 Sync number"><button>同期する<small lang="en">Sync</small></button></div>
   </form>
   <div id="joined" class="pin" hidden><p id="codeNow"></p><button id="leave">同期をやめる<small lang="en">Stop syncing</small></button></div>
+  <p id="peers" style="margin:0"></p>
   <p class="msg" id="syncErr" role="alert"></p>
 </main>
 <script type="module">
@@ -132,7 +133,27 @@ const take = v => { st = { ...DEF, ...v }; sync(); };
 const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const okCode = c => /^\d{4,8}$/.test(c || '');
-const LOCAL = 'timekeeper-local', CODE = 'timekeeper-code';
+// CODE: 同期中の番号，LAST: 最後に入れた番号(同期をやめても欄に残す)
+const LOCAL = 'timekeeper-local', CODE = 'timekeeper-code', LAST = 'timekeeper-last-code';
+// 端末の種類．本体に付けた名前(〇〇のiPhoneなど)はブラウザからは読めない
+const DEVICE = (() => {
+  const u = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
+  if (/iPhone/.test(u)) return 'iPhone';
+  if (/iPad/.test(u) || (/Macintosh/.test(u) && touch)) return 'iPad'; // iPadのSafariはMacと名乗る
+  return /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows PC' : /Macintosh/.test(u) ? 'Mac' : /CrOS/.test(u) ? 'Chromebook' : 'PC';
+})();
+const ME = [...crypto.getRandomValues(new Uint8Array(12))].map(x => (x % 32).toString(32)).join('');
+function showPeers(all) {
+  const list = Object.entries(all || {}).sort((a, b) => a[1].t - b[1].t || (a[0] < b[0] ? -1 : 1));
+  if (!code || !connected || !list.length) return put($('peers'), '');
+  // 同じ種類が複数あれば「iPhone 2」のように番号を付ける
+  const seen = {}, names = list.map(([id, p]) => {
+    const n = String(p.name), k = seen[n] = (seen[n] || 0) + 1;
+    return [n + (k > 1 ? ' ' + k : ''), id === ME];
+  });
+  const text = (mine, sep) => names.slice(0, 8).map(([n, me]) => n + (me ? mine : '')).join(sep), more = names.length - 8;
+  put($('peers'), `${names.length}台で同期中: ${text('(この端末)', '，')}${more > 0 ? `，ほか${more}台` : ''}\n${names.length} device${names.length > 1 ? 's' : ''}: ${text(' (this device)', ', ')}${more > 0 ? `, +${more} more` : ''}`);
+}
 let code = '', commit = null, stop = () => {}, turn = 0;
 
 function useLocal(state) {
@@ -155,10 +176,18 @@ async function useCode(c) {
     const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
     const [A, D] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-database.js')]);
     if (me !== turn) return;
-    const db = D.getDatabase(A.getApps()[0] || A.initializeApp({ databaseURL })), ref = D.ref(db, 'rooms/' + c);
+    const db = D.getDatabase(A.getApps()[0] || A.initializeApp({ databaseURL })), ref = D.ref(db, 'rooms/' + c), mine = D.ref(db, `peers/${c}/${ME}`);
+    let peers = null;
     const offs = [
       D.onValue(D.ref(db, '.info/serverTimeOffset'), x => offset = x.val() || 0),
-      D.onValue(D.ref(db, '.info/connected'), x => { if (connected && !x.val()) lostAt = Date.now(); connected = !!x.val(); }),
+      D.onValue(D.ref(db, '.info/connected'), x => {
+        if (connected && !x.val()) lostAt = Date.now();
+        connected = !!x.val();
+        // つながるたびに名乗り，切れたらサーバーが消す
+        if (connected) D.onDisconnect(mine).remove().then(() => me === turn && D.set(mine, { name: DEVICE, t: D.serverTimestamp() })).catch(() => {});
+        showPeers(peers);
+      }),
+      D.onValue(D.ref(db, 'peers/' + c), x => showPeers(peers = x.val()), () => {}),
       D.onValue(ref, x => {
         // 初めて使う番号なら，この端末の今の状態と時間の設定を引き継ぐ
         if (!x.exists() && before) {
@@ -169,7 +198,7 @@ async function useCode(c) {
         store(CODE, c); take(x.val());
       }, () => fail('この番号では同期できませんでした．データベースのルールを確かめてください\nCould not sync with this number. Check the database rules.'))
     ];
-    stop = () => offs.forEach(f => f());
+    stop = () => { offs.forEach(f => f()); D.onDisconnect(mine).cancel().catch(() => {}); D.remove(mine).catch(() => {}); showPeers(null); };
     commit = op => D.runTransaction(ref, cur => apply(cur, op), { applyLocally: false });
   } catch (e) { fail('同期の部品を読み込めませんでした．通信を確かめてもう一度押してください\nCould not load the sync library. Check your connection and try again.'); }
 }
@@ -288,9 +317,9 @@ $('toCtl').onclick = () => location.hash = '';
 $('join').onsubmit = ev => {
   ev.preventDefault();
   const c = $('codeIn').value.normalize('NFKC').trim();
-  if (!okCode(c)) return put($('syncErr'), '4桁の数字を入れてください(8桁まで使えます)\nEnter 4 digits (up to 8).');
+  if (!okCode(c)) return put($('syncErr'), '4桁の数字を入れてください\nEnter 4 digits.');
   if (!databaseURL) return put($('syncErr'), '同期先が設定されていません\nSync is not configured.');
-  $('codeIn').value = ''; document.activeElement.blur(); useCode(c);
+  $('codeIn').value = c; store(LAST, c); document.activeElement.blur(); useCode(c);
 };
 $('leave').onclick = () => { store(CODE, null); put($('syncErr'), ''); useLocal(st); };
 const root = document.documentElement, reqFull = root.requestFullscreen || root.webkitRequestFullscreen;
@@ -301,6 +330,7 @@ addEventListener('hashchange', view);
 addEventListener('pointerdown', awake);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
 
+$('codeIn').value = recall(LAST) || recall(CODE) || '';
 let saved = null; try { saved = JSON.parse(recall(LOCAL)); } catch (e) {}
 if (databaseURL && okCode(recall(CODE))) useCode(recall(CODE)); else useLocal(saved);
 view(); awake(); setInterval(draw, 50);

@@ -13,6 +13,18 @@
         "prev": { ".validate": "newData.isString() && newData.val().length < 300" },
         "$other": { ".validate": false }
       }
+    },
+    "peers": {
+      "$room": {
+        ".read": "$room.matches(/^[0-9]{4,8}$/)",
+        "$id": {
+          ".write": "$room.matches(/^[0-9]{4,8}$/) && $id.matches(/^[a-z0-9]{12}$/)",
+          ".validate": "newData.hasChildren(['name', 't'])",
+          "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+          "t": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
     }
   }
 }
