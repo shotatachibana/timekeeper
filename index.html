@@ -83,7 +83,7 @@ input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;colo
     <button id="save" style="width:100%;margin-top:8px">この時間にする<small lang="en">Set these times</small></button>
   </form>
   <h2>大きく出す時間(全端末)<small lang="en">Main display (all devices)</small></h2>
-  <div class="row"><button data-show="remain">残り<small lang="en">Remaining</small></button><button data-show="elapsed">経過<small lang="en">Elapsed</small></button></div>
+  <div class="row"><button data-show="elapsed">経過<small lang="en">Elapsed</small></button><button data-show="remain">残り<small lang="en">Remaining</small></button></div>
   <h2>ベル(この端末だけ)<small lang="en">Bell (this device only)</small></h2>
   <div class="row"><button id="snd" aria-pressed="false">自動で鳴らす: オフ<small lang="en">Auto ring: off</small></button><button id="ding">今鳴らす<small lang="en">Ring now</small></button></div>
   <h2>別の端末で開く<small lang="en">Open on another device</small></h2>
@@ -111,7 +111,7 @@ const put = (el, t) => {
 const PRESETS = [[7, 3, 6], [10, 5, 8], [15, 5, 12], [20, 10, 15]];
 // running: 動いているか，startedAt: 動かした時刻(サーバーの時計，ミリ秒)，base: それまでの経過(ミリ秒)
 // bells: 予鈴,発表終了,質疑終了(秒．予鈴の0は「なし」)，prev: 1つ前の状態(取り消し用)
-const DEF = { running: false, startedAt: 0, base: 0, bells: '480,600,900', show: 'remain' };
+const DEF = { running: false, startedAt: 0, base: 0, bells: '480,600,900', show: 'elapsed' };
 let st = null, offset = 0, connected = false, lostAt = Date.now(), fatal = '', dirty = false, busy = false;
 
 /* ---- 部屋: URLの # の後ろ．#<10文字> が操作画面，#<10文字>/show が見せる画面 ---- */
