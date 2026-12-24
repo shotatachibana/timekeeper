@@ -75,7 +75,6 @@ input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;colo
   <h2>経過を直す<small lang="en">Adjust elapsed time</small></h2>
   <div class="row"><button data-ms="-60000">−1分<small lang="en">−1 min</small></button><button data-ms="-10000">−10秒<small lang="en">−10 s</small></button><button data-ms="10000">＋10秒<small lang="en">+10 s</small></button><button data-ms="60000">＋1分<small lang="en">+1 min</small></button></div>
   <p id="err" role="alert"></p>
-  <button id="toShow">発表者に見せる画面にする<small lang="en">Show the speaker view</small></button>
   <h2>時間とベル(開始からの 分:秒)<small lang="en">Times and bell (min:sec from start)</small></h2>
   <form id="cfg">
     <div class="row">
@@ -86,6 +85,8 @@ input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;colo
     <p id="cfgErr" role="alert"></p>
   </form>
   <div class="row" style="grid-auto-flow:row;grid-template-columns:5fr 3fr"><button id="snd" aria-pressed="false">この端末で鳴らす: オフ<small lang="en">Ring on this device: off</small></button><button id="ding">今鳴らす<small lang="en">Ring now</small></button></div>
+  <h2>発表者に見せる画面<small lang="en">Speaker view</small></h2>
+  <button id="toShow">この端末に出す<small lang="en">Show on this device</small></button>
   <h2>別の端末で開く<small lang="en">Open on another device</small></h2>
   <div id="qr">
     <div><p>見せる画面(iPadなど)<small lang="en">Speaker view (e.g. iPad)</small></p><span id="qrShow"></span><button id="cpShow">リンクをコピー<small lang="en">Copy link</small></button></div>
