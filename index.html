@@ -51,8 +51,9 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 #go{min-height:84px;font-size:26px;font-weight:600;background:#0f62fe}
 #go.on{background:#da1e28}
 h2{font-size:16px;margin:12px 0 0}
-label{display:grid;gap:4px;font-size:13px;align-content:end}
-input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;color:#fff;border:0;border-bottom:1px solid #8d8d8d;padding:0 12px}
+.f{display:grid;gap:4px;font-size:13px;align-content:end}.f p{margin:0}
+.f span{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;font-size:18px;font-weight:600}
+input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;color:#fff;border:0;border-bottom:1px solid #8d8d8d;padding:0 4px;text-align:center}
 #qr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #qr div{display:grid;gap:8px;align-content:start;font-size:14px}
 #qr p{margin:0}
@@ -72,21 +73,19 @@ input{width:100%;height:48px;font:inherit;font-size:18px;background:#262626;colo
   <button id="go" disabled>スタート<small lang="en">Start</small></button>
   <div class="row"><button id="reset">最初に戻す<small lang="en">Reset</small></button><button id="undo">取り消す<small lang="en">Undo</small></button></div>
   <h2>経過を直す<small lang="en">Adjust elapsed time</small></h2>
-  <div class="row"><button data-ms="-10000">−10秒<small lang="en">−10 s</small></button><button data-ms="10000">＋10秒<small lang="en">+10 s</small></button><button data-ms="-60000">−1分<small lang="en">−1 min</small></button><button data-ms="60000">＋1分<small lang="en">+1 min</small></button></div>
+  <div class="row"><button data-ms="-60000">−1分<small lang="en">−1 min</small></button><button data-ms="-10000">−10秒<small lang="en">−10 s</small></button><button data-ms="10000">＋10秒<small lang="en">+10 s</small></button><button data-ms="60000">＋1分<small lang="en">+1 min</small></button></div>
   <p id="err" role="alert"></p>
   <button id="toShow">発表者に見せる画面にする<small lang="en">Show the speaker view</small></button>
   <h2>時間(発表＋質疑，分)<small lang="en">Duration (talk + Q&amp;A, minutes)</small></h2>
   <div class="row" id="presets"></div>
   <form id="cfg">
     <div class="row">
-      <label for="b0">予鈴(0でなし)<small lang="en">Warning (0 = none)</small><input id="b0" inputmode="decimal" autocomplete="off"></label>
-      <label for="b1">発表終了(開始から)<small lang="en">Talk ends (from start)</small><input id="b1" inputmode="decimal" autocomplete="off"></label>
-      <label for="b2">質疑終了(開始から)<small lang="en">Q&amp;A ends (from start)</small><input id="b2" inputmode="decimal" autocomplete="off"></label>
+      <div class="f" role="group" aria-label="予鈴 Warning"><p>予鈴(0で無し)<small lang="en">Warning (0 = none)</small></p><span><input id="b0" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s0" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span></div>
+      <div class="f" role="group" aria-label="発表終了 Talk ends"><p>発表終了(開始から)<small lang="en">Talk ends (from start)</small></p><span><input id="b1" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s1" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span></div>
+      <div class="f" role="group" aria-label="質疑終了 Q&amp;A ends"><p>質疑終了(開始から)<small lang="en">Q&amp;A ends (from start)</small></p><span><input id="b2" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="分 min">:<input id="s2" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="秒 sec"></span></div>
     </div>
     <button id="save" style="width:100%;margin-top:8px">この時間にする<small lang="en">Set these times</small></button>
   </form>
-  <h2>大きく出す時間(全端末)<small lang="en">Main display (all devices)</small></h2>
-  <div class="row"><button data-show="elapsed">経過<small lang="en">Elapsed</small></button><button data-show="remain">残り<small lang="en">Remaining</small></button></div>
   <h2>ベル(この端末だけ)<small lang="en">Bell (this device only)</small></h2>
   <div class="row"><button id="snd" aria-pressed="false">自動で鳴らす: オフ<small lang="en">Auto ring: off</small></button><button id="ding">今鳴らす<small lang="en">Ring now</small></button></div>
   <h2>別の端末で開く<small lang="en">Open on another device</small></h2>
@@ -114,6 +113,7 @@ const put = (el, t) => {
 const PRESETS = [[7, 3, 6], [10, 5, 8], [15, 5, 12], [20, 10, 15]];
 // running: 動いているか，startedAt: 動かした時刻(サーバーの時計，ミリ秒)，base: それまでの経過(ミリ秒)
 // bells: 予鈴,発表終了,質疑終了(秒．予鈴の0は「なし」)，prev: 1つ前の状態(取り消し用)
+// show: 今は使わない(データベースのルールが求めるので残す)
 const DEF = { running: false, startedAt: 0, base: 0, bells: '480,600,900', show: 'elapsed' };
 let st = null, offset = 0, connected = false, lostAt = Date.now(), fatal = '', dirty = false, busy = false;
 
@@ -136,7 +136,7 @@ function apply(cur, op) {
   if (op.cmd === 'pause') { if (!s.running) return; s.base = elapsedAt(s, op.at); s.running = false; }
   if (op.cmd === 'reset') { s.running = false; s.base = 0; }
   if (op.cmd === 'shift') { s.base = Math.max(0, elapsedAt(s, op.at) + op.ms); s.startedAt = op.at; }
-  if (op.cmd === 'config') { if (op.bells) s.bells = op.bells; if (op.show) s.show = op.show; }
+  if (op.cmd === 'config') { if (op.bells) s.bells = op.bells; }
   return { ...s, prev: JSON.stringify(old) };
 }
 const take = v => { st = { ...DEF, ...v }; sync(); };
@@ -192,7 +192,7 @@ function draw() {
   const [ja, en] = !st.running && e === 0 ? NAMES.ready : NAMES[p], paused = !st.running && e > 0;
   put($('phase'), ja + (paused ? '(停止中)' : '') + '\n' + en + (paused ? ' (paused)' : ''));
   const left = p === 'over' ? '+' + fmt(Math.floor(e / 1000 - c)) : fmt(Math.ceil((p === 'qa' ? c : b) - e / 1000));
-  const el = fmt(Math.floor(e / 1000)), main = st.show === 'elapsed' ? el : left;
+  const el = fmt(Math.floor(e / 1000)), main = el;
   // Hindの数字は幅が揃っていないので，1文字ずつ同じ幅の枠に入れて揺れを防ぐ
   if ($('time').textContent !== main) $('time').replaceChildren(...[...main].map(c => {
     if (c === '+') return c;
@@ -200,7 +200,7 @@ function draw() {
     const x = document.createElement(c === ':' ? 'b' : 'i'); x.textContent = c; return x;
   }));
   $('time').classList.toggle('long', main.length > 5);
-  put($('sub'), st.show === 'elapsed' ? (p === 'over' ? '超過 Over ' : '残り Remaining ') + left : '経過 Elapsed ' + el);
+  put($('sub'), (p === 'over' ? '超過 Over ' : '残り Remaining ') + left);
   // 動いている間に時刻をまたいだときだけ鳴らす(操作や復帰で飛んだときは鳴らさない)
   const key = [st.running, st.startedAt, st.base, st.bells].join();
   if (sound && st.running && key === prevKey && e - prevE < 1500) {
@@ -214,9 +214,8 @@ function sync() {
   put($('go'), st.running ? 'ストップ\nStop' : st.base > 0 ? '再開\nResume' : 'スタート\nStart');
   $('go').classList.toggle('on', st.running);
   $('undo').disabled = !st.prev;
-  document.querySelectorAll('[data-show]').forEach(b => b.setAttribute('aria-pressed', b.dataset.show === st.show));
   document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === st.bells));
-  if (!dirty) bells().forEach((x, i) => $('b' + i).value = +(x / 60).toFixed(2));
+  if (!dirty) bells().forEach((x, i) => { $('b' + i).value = Math.floor(x / 60); $('s' + i).value = String(x % 60).padStart(2, '0'); });
 }
 
 /* ---- ベル ---- */
@@ -241,15 +240,17 @@ $('go').onclick = () => send({ cmd: st.running ? 'pause' : 'start' });
 $('reset').onclick = () => send({ cmd: 'reset' });
 $('undo').onclick = () => send({ cmd: 'undo' });
 document.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => send({ cmd: 'shift', ms: +b.dataset.ms }));
-document.querySelectorAll('[data-show]').forEach(b => b.onclick = () => send({ cmd: 'config', show: b.dataset.show }));
 document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { dirty = false; send({ cmd: 'config', bells: b.dataset.p }); });
 $('cfg').oninput = () => dirty = true;
+$('cfg').addEventListener('focusin', ev => ev.target.select?.());
 $('cfg').onsubmit = async ev => {
   ev.preventDefault();
-  const v = [0, 1, 2].map(i => { const s = $('b' + i).value.normalize('NFKC').trim(); return s === '' ? NaN : Number(s) * 60; });
-  if (v.some(x => !Number.isFinite(x))) { put($('err'), '時間は数字で入れてください\nEnter the times as numbers.'); return; }
-  const b = v.map(Math.round);
-  if (b[0] < 0 || b[1] <= 0 || b[0] > b[1] || b[1] > b[2] || b[2] > 35940) { put($('err'), '予鈴，発表終了，質疑終了の順に大きくなるように入れてください\nTimes must be in order: warning, talk end, Q&A end.'); return; }
+  const b = [0, 1, 2].map(i => {
+    const [m, c] = ['b', 's'].map(k => $(k + i).value.normalize('NFKC').trim());
+    return /^\d*$/.test(m + c) && m + c !== '' && +c < 60 ? m * 60 + +c : NaN;
+  });
+  if (b.some(Number.isNaN)) { put($('err'), '分と秒を数字で入れてください(秒は0〜59)\nEnter minutes and seconds as numbers (seconds 0–59).'); return; }
+  if (b[1] <= 0 || b[0] > b[1] || b[1] > b[2] || b[2] > 35940) { put($('err'), '予鈴，発表終了，質疑終了の順に大きくなるように入れてください\nTimes must be in order: warning, talk end, Q&A end.'); return; }
   if (await send({ cmd: 'config', bells: b.join() })) { dirty = false; sync(); document.activeElement.blur(); }
 };
 $('snd').onclick = () => { sound = !sound; audio(); $('snd').setAttribute('aria-pressed', sound); put($('snd'), sound ? '自動で鳴らす: オン\nAuto ring: on' : '自動で鳴らす: オフ\nAuto ring: off'); };
